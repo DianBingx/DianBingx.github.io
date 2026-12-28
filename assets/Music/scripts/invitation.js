@@ -1,4 +1,4 @@
-import { digestInvitation, invitationRoutes } from './invitation-hash.mjs';
+import { resolveInvitation } from './invitation-hash.mjs?v=2';
 
 const avatar = document.querySelector('.avatar');
 const showFallback = () => { avatar.hidden = true; };
@@ -21,14 +21,13 @@ function showStatus(message, error = false) {
 async function verify(explicit = false) {
   const currentRevision = ++revision;
   const value = input.value;
-  if (!value) {
+  if (!value.trim()) {
     if (explicit) showStatus('请先输入邀请码', true);
     return;
   }
   try {
-    const digest = await digestInvitation(value);
+    const route = await resolveInvitation(value);
     if (revision !== currentRevision || navigating) return;
-    const route = invitationRoutes.find((entry) => entry.digest === digest);
     if (route) {
       navigating = true;
       showStatus('验证成功，正在进入…');
