@@ -1,4 +1,4 @@
-import { inviteUrl, randomName, randomRoom, readInvite, validName } from './room.mjs';
+import { inviteUrl, randomName, randomRoom, readInvite, validName } from './room.mjs?v=3';
 
 const $ = selector => document.querySelector(selector);
 const roomInput = $('#room-name');
@@ -8,10 +8,13 @@ const home = $('#home');
 const defaultNotice = $('#notice').textContent;
 const lobbyTitle = document.title;
 const siteUrl = home.href;
+const channels = [...document.querySelectorAll('.channels button')];
+const community = name => channels.some(button => button.dataset.room === name);
 let mode = 'uuid';
 let chat = null;
 let joining = false;
 let privateInvite = false;
+let relayMode = false;
 let toastTimer;
 
 function toast(message) {
@@ -21,9 +24,15 @@ function toast(message) {
   toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 3200);
 }
 
-function setPrivateInvite(value) {
+function setInviteMode(value, relay = false) {
   privateInvite = value;
+  relayMode = relay && !value && community(roomInput.value);
   $('#public').hidden = value;
+  $('#public span').textContent = relayMode ? '加入加密中继' : '加入公开房间';
+  if (relayMode) {
+    $('#notice').textContent = '这是公开活动室的加密中继邀请。公共节点转发加密文字，选择同一模式的活动室成员可读。';
+    return;
+  }
   $('#notice').textContent = value
     ? '你收到了一份私人房间邀请。请向邀请人获取密码，再加入房间。'
     : defaultNotice;
@@ -33,12 +42,12 @@ function setRoomName(invite) {
   roomInput.value = invite?.name ?? randomRoom(mode);
   roomInput.setCustomValidity('');
   $('#generated').hidden = !!invite;
-  setPrivateInvite(!!invite?.isPrivate);
+  setInviteMode(!!invite?.isPrivate, !!invite?.relay);
 }
 
 function resetInvite() {
   if (location.hash) history.replaceState(null, '', location.pathname);
-  setPrivateInvite(false);
+  setInviteMode(false);
   roomInput.setCustomValidity('');
 }
 
@@ -136,7 +145,7 @@ document.addEventListener('fullscreenchange', () => {
 
 function getInvite() {
   const name = currentName();
-  return name && inviteUrl(location.href, name, privateInvite);
+  return name && inviteUrl(location.href, name, privateInvite, relayMode);
 }
 
 async function drawQr(text) {
@@ -210,7 +219,7 @@ function showLobby() {
   showMembers();
   const invite = readInvite(location.hash);
   if (invite) setRoomName(invite);
-  else setPrivateInvite(false);
+  else setInviteMode(false);
 }
 
 function leave() {
@@ -221,16 +230,25 @@ function leave() {
 async function enter(secret = '') {
   const name = currentName();
   if (!name || chat || joining) return;
-  if (!window.RTCPeerConnection || !crypto.subtle || !Promise.withResolvers) {
+  const relay = !secret && relayMode && community(name);
+  if (!crypto.subtle || (!relay && (!window.RTCPeerConnection || !Promise.withResolvers))) {
     toast('请通过 HTTPS 或 localhost，在新版浏览器中打开聊天室');
     return;
   }
   joining = true;
   try {
-    const { startChat } = await import('./chat.js');
-    chat = startChat({ name, secret, nickname: nickname.textContent, showMembers, toast, leave });
+    const { startChat } = await import('./chat.js?v=3');
+    chat = await startChat({
+      name, secret, nickname: nickname.textContent, showMembers, toast, leave,
+      community: !secret && community(name), relay,
+      onModeChange(next) {
+        setInviteMode(false, next);
+        history.replaceState({ chat: true }, '', getInvite());
+        home.href = location.href;
+      },
+    });
     roomInput.value = name;
-    setPrivateInvite(!!secret);
+    setInviteMode(!!secret, relay);
     history.pushState({ chat: true }, '', getInvite());
     $('#lobby').hidden = true;
     $('#chat').hidden = false;
@@ -274,10 +292,10 @@ $('#password-form').onsubmit = event => {
   password.value = '';
 };
 $('#password').onclose = () => { password.value = ''; };
-document.querySelectorAll('.channels button').forEach(button => {
+channels.forEach(button => {
   button.onclick = () => {
     resetInvite();
-    setRoomName({ name: button.textContent });
+    setRoomName({ name: button.dataset.room, relay: $('#community-relay').checked });
     enter();
   };
 });

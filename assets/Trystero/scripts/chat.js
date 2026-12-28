@@ -1,6 +1,3 @@
-import { joinRoom, getRelaySockets } from '../vendor/trystero.js';
-import { validName } from './room.mjs';
-
 const $ = selector => document.querySelector(selector);
 const stream = $('#conversation');
 const messages = $('#messages');
@@ -62,40 +59,32 @@ function message(sender, body, mine = false) {
   append(row, mine);
 }
 
-export function startChat({ name, secret, nickname, showMembers, toast, leave }) {
-  const room = joinRoom({
-    appId: 'dianbingx.github.io/trystero',
-    identity: 'none',
-    relayConfig: { urls: relayUrls },
-    password: secret,
-    maxReceiveBytes: 32 * 1024,
-  }, (secret ? 'private/' : 'public/') + name);
-  const controller = new AbortController();
-  const { signal } = controller;
+function transport(relay) {
+  return relay ? import('./relay.js') : import('./direct.js');
+}
+
+export async function startChat({
+  name, secret, nickname, showMembers, toast, leave, community, relay, onModeChange,
+}) {
   const peers = new Map();
   const members = () => [...peers.values()];
-  const profiles = room.makeUserState('nickname', '', {
-    maxBytes: 192, validate: value => validName(value),
-  });
-  const chat = room.makeAction('chat');
-  const typing = room.makeAction('typing');
+  let session;
+  let closed = false;
+  let switching = false;
   let sending = false;
   let lastTyping = 0;
   let typingTimer;
   let typingUser;
+  let started;
+  let dialed;
+  let retried = false;
   let error = '';
-  let relaysFailed = false;
-  const started = Date.now();
 
   $('#room-title').textContent = name;
   $('#room-title').title = name;
   $('.room-symbol use').setAttribute('href', './images/ui.svg#' + (secret ? 'lock' : 'unlock'));
-  $('#room-type').textContent = secret ? '私人房间' : '公开房间';
   $('#empty').hidden = false;
   $('#empty-title').textContent = '邀请朋友加入';
-  $('#empty-note').textContent = secret
-    ? '请单独分享密码。如果一直未连接，请核对房间名和密码。'
-    : '把链接或二维码发给朋友，连接后就能开始聊天。';
   $('#unread').onclick = toBottom;
   stream.onscroll = () => { if (nearBottom()) $('#unread').hidden = true; };
 
@@ -105,21 +94,37 @@ export function startChat({ name, secret, nickname, showMembers, toast, leave })
   }
 
   function updateStatus() {
-    const connected = Object.values(getRelaySockets()).some(socket => socket.readyState === WebSocket.OPEN);
-    const unavailable = !connected && (relaysFailed || Date.now() - started > 10000 || !navigator.onLine);
+    const connected = session?.connected();
+    const elapsed = Date.now() - started;
+    const unavailable = !connected && (elapsed > 10000 || !navigator.onLine || error === 'relay-failed');
+    const failed = ['peer-connect-failed', 'peer-error', 'handshake-failed'].includes(error);
     let state = 'waiting';
     let label = connected ? '等待其他人加入' : '正在连接…';
-    if (peers.size) {
+    if (relay && peers.size && !connected) {
+      state = 'error';
+      label = '中继连接中断，正在重试';
+    } else if (peers.size) {
       state = 'online';
       label = `已连接 · ${peers.size + 1} 人在线`;
-    } else if (unavailable || error) {
+    } else if (unavailable || failed || error === 'decrypt-failed') {
       state = 'error';
-      label = unavailable ? '无法连接信令服务，正在重试' : error;
+      if (unavailable) label = '无法连接中继节点，正在重试';
+      else if (error === 'decrypt-failed') label = '连接失败，请核对房间密码';
+      else label = '已发现成员，直连失败';
+    } else if (dialed) {
+      label = '已发现成员，正在直连…';
     }
     if (status.textContent !== label) {
       status.dataset.state = state;
       status.textContent = label;
     }
+    $('#network-panel').hidden = peers.size > 0 || (!community && state !== 'error' && elapsed < 12000);
+    $('#switch-mode').hidden = !community;
+    $('#retry').disabled = $('#switch-mode').disabled = switching;
+    $('#switch-mode').textContent = relay ? '切换到直连' : '切换到加密中继';
+    $('#network-help').textContent = community
+      ? relay ? '请让对方也选择加密中继，或分享当前邀请链接。' : '移动网络无法直连时，双方可切换到加密中继。'
+      : '请核对房间名称，或尝试连接同一个 Wi-Fi。';
   }
 
   function updateMembers() {
@@ -134,48 +139,98 @@ export function startChat({ name, secret, nickname, showMembers, toast, leave })
     $('#typing').textContent = '';
   }
 
-  room.onUserJoin(({ userId }) => {
+  function open({ connect }) {
+    started = Date.now();
     error = '';
-    const username = profiles.get(userId);
-    peers.set(userId, username || '新成员');
+    dialed = false;
+    $('#room-type').textContent = relay ? '加密中继' : secret ? '私人房间' : '公开房间';
+    $('#empty-note').textContent = relay
+      ? '公共节点转发加密文字，选择中继的活动室成员均可收到。'
+      : secret ? '请单独分享密码。如果一直未连接，请核对房间名和密码。'
+      : '把链接或二维码发给朋友，连接后就能开始聊天。';
+    session = connect({
+      name, secret, nickname, urls: relayUrls,
+      onDial() {
+        dialed = true;
+        updateStatus();
+      },
+      onMember(id, username) {
+        const joined = !peers.has(id);
+        peers.set(id, username);
+        error = '';
+        updateMembers();
+        if (joined) eventLine(username + ' 加入了房间');
+      },
+      onLeave(id) {
+        const username = peers.get(id);
+        if (!peers.delete(id)) return;
+        if (typingUser === id) clearTyping();
+        if (!peers.size) {
+          dialed = false;
+          retried = false;
+          started = Date.now();
+        }
+        updateMembers();
+        eventLine(username + ' 离开了房间');
+      },
+      onMessage(id, body) {
+        if (typingUser === id) clearTyping();
+        message(peers.get(id), body);
+      },
+      onTyping(id) {
+        clearTyping();
+        typingUser = id;
+        $('#typing').textContent = peers.get(id) + ' 正在输入…';
+        typingTimer = setTimeout(clearTyping, 2500);
+      },
+      onFailure(code) {
+        if (code === 'init-failed') {
+          toast('房间初始化失败，请重新加入');
+          leave();
+          return;
+        }
+        error = code;
+        updateStatus();
+      },
+    });
     updateMembers();
-    eventLine(username ? username + ' 加入了房间' : '新成员加入了房间');
-  }, { signal });
+  }
 
-  profiles.onChange((value, { userId, removed }) => {
-    if (removed || !peers.has(userId)) return;
-    peers.set(userId, value);
-    showMembers(members());
-  }, { signal });
-
-  room.onUserLeave(({ userId }) => {
-    const username = peers.get(userId);
-    if (!peers.delete(userId)) return;
-    if (typingUser === userId) clearTyping();
-    updateMembers();
-    eventLine(username + ' 离开了房间');
-  }, { signal });
-
-  room.onError(({ code }) => {
-    if (code === 'relay-failed') relaysFailed = true;
-    if (code === 'decrypt-failed' && secret) error = '连接失败，请核对房间密码';
-    if (code === 'peer-connect-failed') error = '无法与对方直连，请检查网络';
+  async function reconnect(nextMode) {
+    if (closed || switching || peers.size || sending) return;
+    switching = true;
     updateStatus();
-  }, { signal });
+    try {
+      const module = await transport(nextMode);
+      if (closed || peers.size || sending) return;
+      session.close();
+      if (relay !== nextMode) {
+        relay = nextMode;
+        onModeChange(relay);
+        if (messages.childElementCount) eventLine(relay ? '已切换到加密中继' : '已切换到直连');
+      }
+      open(module);
+    } catch {
+      toast('连接失败，请重试');
+    } finally {
+      switching = false;
+      if (!closed) updateStatus();
+    }
+  }
 
-  chat.onMessage((body, { userId }) => {
-    if (typeof body !== 'string' || body.length > text.maxLength || !body.trim() || !peers.has(userId)) return;
-    if (typingUser === userId) clearTyping();
-    message(peers.get(userId), body);
-  }, { signal });
-
-  typing.onMessage((active, { userId }) => {
-    if (active !== true || !peers.has(userId)) return;
-    clearTyping();
-    typingUser = userId;
-    $('#typing').textContent = peers.get(userId) + ' 正在输入…';
-    typingTimer = setTimeout(clearTyping, 2500);
-  }, { signal });
+  open(await transport(relay));
+  $('#retry').onclick = () => reconnect(relay);
+  $('#switch-mode').onclick = () => {
+    if (community) reconnect(!relay);
+  };
+  const healthCheck = setInterval(() => {
+    updateStatus();
+    // Reannounce once after a missed discovery window. Never interrupt an ICE negotiation.
+    if (!relay && !retried && !dialed && !peers.size && !error && session.connected() && Date.now() - started >= 12000) {
+      retried = true;
+      reconnect(false);
+    }
+  }, 1500);
 
   function resize() {
     text.style.height = 'auto';
@@ -187,7 +242,7 @@ export function startChat({ name, secret, nickname, showMembers, toast, leave })
     resize();
     if (peers.size && text.value.trim() && Date.now() - lastTyping > 1000) {
       lastTyping = Date.now();
-      typing.send(true).catch(() => {});
+      session.typing().catch(() => {});
     }
   };
   text.onkeydown = event => {
@@ -203,35 +258,28 @@ export function startChat({ name, secret, nickname, showMembers, toast, leave })
     sending = true;
     updateSend();
     try {
-      await chat.send(body, { signal });
-      if (signal.aborted) return;
+      await session.send(body);
+      if (closed) return;
       message(nickname, body, true);
       if (text.value === draft) text.value = '';
       text.focus();
     } catch {
-      if (!signal.aborted) toast('消息发送失败，请检查连接后重试');
+      if (!closed) toast(relay ? '未收到对方回执，请确认连接' : '消息发送失败，请检查连接后重试');
     } finally {
       sending = false;
-      if (!signal.aborted) resize();
+      if (!closed) resize();
     }
   };
-
-  updateMembers();
-  const healthCheck = setInterval(updateStatus, 2500);
-  room.ready.then(() => profiles.set(nickname)).catch(() => {
-    if (signal.aborted) return;
-    toast('房间初始化失败，请重新加入');
-    leave();
-  });
 
   return {
     members,
     async rename(value) {
-      await profiles.set(value);
+      await session.rename(value);
       nickname = value;
     },
     close() {
-      controller.abort();
+      closed = true;
+      $('#retry').onclick = $('#switch-mode').onclick = null;
       clearInterval(healthCheck);
       clearTyping();
       text.oninput = text.onkeydown = stream.onscroll = $('#composer').onsubmit = null;
@@ -239,7 +287,7 @@ export function startChat({ name, secret, nickname, showMembers, toast, leave })
       text.style.height = '';
       messages.replaceChildren();
       $('#unread').hidden = true;
-      room.leave().catch(() => toast('连接已中断'));
+      session.close();
     },
   };
 }

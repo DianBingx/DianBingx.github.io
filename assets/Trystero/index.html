@@ -8,8 +8,8 @@
     <meta name="description" content="闲聊 · 用 Trystero 创建点对点聊天室，分享房间链接即可邀请朋友。" />
     <title>闲聊 · Trystero</title>
     <link rel="icon" href="./images/icon.svg" />
-    <link rel="stylesheet" href="./styles/chat.css" />
-    <script type="module" src="./scripts/app.js"></script>
+    <link rel="stylesheet" href="./styles/chat.css?v=3" />
+    <script type="module" src="./scripts/app.js?v=3"></script>
   </head>
   <body>
     <header class="toolbar">
@@ -42,7 +42,7 @@
           </div>
           <p id="notice">知道房间名称的人都可以加入公开房间。私密对话请使用私人房间，并单独分享房间密码。</p>
           <div class="actions">
-            <button class="button" id="public" type="submit"><svg aria-hidden="true"><use href="./images/ui.svg#unlock"/></svg>加入公开房间</button>
+            <button class="button" id="public" type="submit"><svg aria-hidden="true"><use href="./images/ui.svg#unlock"/></svg><span>加入公开房间</span></button>
             <button class="button" id="private" type="button"><svg aria-hidden="true"><use href="./images/ui.svg#lock"/></svg>加入私人房间</button>
             <button class="button embed" id="embed" type="button"><svg aria-hidden="true"><use href="./images/ui.svg#code"/></svg>获取嵌入代码</button>
           </div>
@@ -53,14 +53,15 @@
         <details>
           <summary>社区活动室<svg aria-hidden="true"><use href="./images/ui.svg#down"/></svg></summary>
           <div class="channels">
-            <button>自由闲聊</button>
-            <button>游戏组队</button>
-            <button>技术交流</button>
+            <button data-room="自由闲聊">自由闲聊</button>
+            <button data-room="游戏组队">游戏组队</button>
+            <button data-room="技术交流">技术交流</button>
           </div>
+          <label class="relay-choice"><input type="checkbox" id="community-relay" /> 使用加密中继（无法直连时，双方勾选）</label>
         </details>
       </section>
       <footer>
-        <p>闲聊使用 Trystero 建立点对点连接，无需注册。<br />聊天记录仅保留在当前页面，离开房间后清除。</p>
+        <p>默认使用 Trystero 点对点直连，无需注册。<br />公开活动室可选加密中继。离开时清除本页聊天记录。</p>
         <a class="github" href="https://github.com/dmotz/trystero" target="_blank" rel="noopener" aria-label="Trystero 的 GitHub 仓库"><svg aria-hidden="true"><use href="./images/ui.svg#github"/></svg></a>
         <div><a href="../../index.html">返回主页</a><span>·</span><a href="./vendor/LICENSES.txt" target="_blank" rel="noopener">开源许可</a><span>·</span><a href="https://github.com/dmotz/trystero#readme" target="_blank" rel="noopener">Trystero 文档</a></div>
       </footer>
@@ -89,6 +90,11 @@
       </section>
       <form id="composer">
         <button type="button" id="unread" class="outline" hidden>查看新消息 ↓</button>
+        <div id="network-panel" hidden>
+          <span id="network-help"></span>
+          <button type="button" class="outline" id="retry">重新连接</button>
+          <button type="button" class="button" id="switch-mode">切换到加密中继</button>
+        </div>
         <div class="compose-field">
           <textarea id="text" rows="1" maxlength="4000" aria-label="输入消息" enterkeyhint="send"></textarea>
           <button class="button" id="send" aria-label="发送" disabled><svg aria-hidden="true"><use href="./images/ui.svg#send"/></svg><span>发送</span></button>

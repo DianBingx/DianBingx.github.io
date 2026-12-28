@@ -5,6 +5,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
+    "nostr-tools": "2.27.0",
     "qrcode-generator": "2.0.4",
     "trystero": "0.27.0"
   },

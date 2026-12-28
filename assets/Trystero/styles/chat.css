@@ -124,6 +124,8 @@ summary svg { width: 20px; }
 details[open] summary svg { transform: rotate(180deg); }
 .channels { display: flex; border-top: 1px solid #383838; }
 .channels button { flex: 1; color: var(--blue); font-size: 14px; padding: 14px 0; }
+.relay-choice { display: flex; gap: 9px; align-items: center; text-align: left; padding: 12px 17px; background: #ffffff05; color: #d3d6dc; font-size: 13px; cursor: pointer; }
+.relay-choice input { width: 17px; height: 17px; flex: none; accent-color: var(--blue); }
 footer { padding: 19px 0 32px; color: #dedfe2; font-size: 15px; line-height: 1.7; }
 .github { display: block; width: fit-content; margin: 12px auto 10px; color: white; }
 .github:hover { color: var(--blue); }
@@ -184,6 +186,9 @@ footer span { padding: 0 12px; color: var(--muted); }
 .mine p { background: #1965af; border-radius: 15px 4px 15px 15px; }
 .event { text-align: center; margin: 18px 0; overflow-wrap: anywhere; }
 #composer { position: relative; padding: 8px 0 max(15px, env(safe-area-inset-bottom)); }
+#network-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+#network-help { flex: 1 1 220px; font-size: 13px; color: #c0c9d5; }
+#network-panel button { min-height: 36px; font-size: 13px; padding-inline: 12px; }
 .compose-field { background: var(--panel); border: 1px solid #424242; border-radius: 12px; padding: 9px; gap: 8px; align-items: flex-end; }
 #text { flex: 1; min-width: 0; resize: none; max-height: 145px; line-height: 24px; padding: 9px 8px; outline: none; }
 #send { border-radius: 7px; }
@@ -257,6 +262,8 @@ dialog .button { width: 100%; }
   #send svg { width: 21px; height: 21px; }
   .hint { margin-top: 3px; }
   #composer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  #network-panel button { flex: 1; }
+  #network-help { flex-basis: 100%; }
 }
 @media (max-width: 430px) {
   #room-name:not(:focus) {
