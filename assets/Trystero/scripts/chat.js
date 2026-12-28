@@ -59,18 +59,14 @@ function message(sender, body, mine = false) {
   append(row, mine);
 }
 
-function transport(relay) {
-  return relay ? import('./relay.js') : import('./direct.js');
-}
-
 export async function startChat({
-  name, secret, nickname, showMembers, toast, leave, community, relay, onModeChange,
+  name, secret, nickname, showMembers, toast, leave, community,
 }) {
+  const { connect } = community ? await import('./community.js?v=4') : await import('./direct.js?v=4');
   const peers = new Map();
   const members = () => [...peers.values()];
   let session;
   let closed = false;
-  let switching = false;
   let sending = false;
   let lastTyping = 0;
   let typingTimer;
@@ -94,13 +90,17 @@ export async function startChat({
   }
 
   function updateStatus() {
+    if (community && session) {
+      const mode = session.label();
+      if ($('#room-type').textContent !== mode) $('#room-type').textContent = mode;
+    }
     const connected = session?.connected();
     const elapsed = Date.now() - started;
     const unavailable = !connected && (elapsed > 10000 || !navigator.onLine || error === 'relay-failed');
     const failed = ['peer-connect-failed', 'peer-error', 'handshake-failed'].includes(error);
     let state = 'waiting';
     let label = connected ? '等待其他人加入' : '正在连接…';
-    if (relay && peers.size && !connected) {
+    if (community && peers.size && !connected && session.label() === '加密中继') {
       state = 'error';
       label = '中继连接中断，正在重试';
     } else if (peers.size) {
@@ -112,18 +112,15 @@ export async function startChat({
       else if (error === 'decrypt-failed') label = '连接失败，请核对房间密码';
       else label = '已发现成员，直连失败';
     } else if (dialed) {
-      label = '已发现成员，正在直连…';
+      label = community ? '正在选择连接方式…' : '已发现成员，正在直连…';
     }
     if (status.textContent !== label) {
       status.dataset.state = state;
       status.textContent = label;
     }
-    $('#network-panel').hidden = peers.size > 0 || (!community && state !== 'error' && elapsed < 12000);
-    $('#switch-mode').hidden = !community;
-    $('#retry').disabled = $('#switch-mode').disabled = switching;
-    $('#switch-mode').textContent = relay ? '切换到直连' : '切换到加密中继';
+    $('#network-panel').hidden = peers.size > 0 || (state !== 'error' && elapsed < 12000);
     $('#network-help').textContent = community
-      ? relay ? '请让对方也选择加密中继，或分享当前邀请链接。' : '移动网络无法直连时，双方可切换到加密中继。'
+      ? '请确认对方已进入同一个活动室。'
       : '请核对房间名称，或尝试连接同一个 Wi-Fi。';
   }
 
@@ -139,17 +136,17 @@ export async function startChat({
     $('#typing').textContent = '';
   }
 
-  function open({ connect }) {
+  function open() {
     started = Date.now();
     error = '';
     dialed = false;
-    $('#room-type').textContent = relay ? '加密中继' : secret ? '私人房间' : '公开房间';
-    $('#empty-note').textContent = relay
-      ? '公共节点转发加密文字，选择中继的活动室成员均可收到。'
+    $('#room-type').textContent = secret ? '私人房间' : community ? '公开活动室' : '公开房间';
+    $('#empty-note').textContent = community
+      ? '优先直连，无法直连时自动使用加密中继。'
       : secret ? '请单独分享密码。如果一直未连接，请核对房间名和密码。'
       : '把链接或二维码发给朋友，连接后就能开始聊天。';
     session = connect({
-      name, secret, nickname, urls: relayUrls,
+      name, secret, nickname, urls: relayUrls, community, toast,
       onDial() {
         dialed = true;
         updateStatus();
@@ -196,39 +193,24 @@ export async function startChat({
     updateMembers();
   }
 
-  async function reconnect(nextMode) {
-    if (closed || switching || peers.size || sending) return;
-    switching = true;
-    updateStatus();
+  function reconnect() {
+    if (closed || peers.size || sending) return;
     try {
-      const module = await transport(nextMode);
-      if (closed || peers.size || sending) return;
       session.close();
-      if (relay !== nextMode) {
-        relay = nextMode;
-        onModeChange(relay);
-        if (messages.childElementCount) eventLine(relay ? '已切换到加密中继' : '已切换到直连');
-      }
-      open(module);
+      open();
     } catch {
       toast('连接失败，请重试');
-    } finally {
-      switching = false;
-      if (!closed) updateStatus();
     }
   }
 
-  open(await transport(relay));
-  $('#retry').onclick = () => reconnect(relay);
-  $('#switch-mode').onclick = () => {
-    if (community) reconnect(!relay);
-  };
+  open();
+  $('#retry').onclick = reconnect;
   const healthCheck = setInterval(() => {
     updateStatus();
     // Reannounce once after a missed discovery window. Never interrupt an ICE negotiation.
-    if (!relay && !retried && !dialed && !peers.size && !error && session.connected() && Date.now() - started >= 12000) {
+    if (!retried && !dialed && !peers.size && !error && session.connected() && Date.now() - started >= 12000) {
       retried = true;
-      reconnect(false);
+      reconnect();
     }
   }, 1500);
 
@@ -264,7 +246,7 @@ export async function startChat({
       if (text.value === draft) text.value = '';
       text.focus();
     } catch {
-      if (!closed) toast(relay ? '未收到对方回执，请确认连接' : '消息发送失败，请检查连接后重试');
+      if (!closed) toast(community ? '未收到对方回执，请确认连接' : '消息发送失败，请检查连接后重试');
     } finally {
       sending = false;
       if (!closed) resize();
@@ -279,7 +261,7 @@ export async function startChat({
     },
     close() {
       closed = true;
-      $('#retry').onclick = $('#switch-mode').onclick = null;
+      $('#retry').onclick = null;
       clearInterval(healthCheck);
       clearTyping();
       text.oninput = text.onkeydown = stream.onscroll = $('#composer').onsubmit = null;

@@ -8,8 +8,8 @@
     <meta name="description" content="闲聊 · 用 Trystero 创建点对点聊天室，分享房间链接即可邀请朋友。" />
     <title>闲聊 · Trystero</title>
     <link rel="icon" href="./images/icon.svg" />
-    <link rel="stylesheet" href="./styles/chat.css?v=3" />
-    <script type="module" src="./scripts/app.js?v=3"></script>
+    <link rel="stylesheet" href="./styles/chat.css?v=4" />
+    <script type="module" src="./scripts/app.js?v=4"></script>
   </head>
   <body>
     <header class="toolbar">
@@ -57,11 +57,11 @@
             <button data-room="游戏组队">游戏组队</button>
             <button data-room="技术交流">技术交流</button>
           </div>
-          <label class="relay-choice"><input type="checkbox" id="community-relay" /> 使用加密中继（无法直连时，双方勾选）</label>
+          <p class="channel-note">优先直连，无法直连时自动使用加密中继。</p>
         </details>
       </section>
       <footer>
-        <p>默认使用 Trystero 点对点直连，无需注册。<br />公开活动室可选加密中继。离开时清除本页聊天记录。</p>
+        <p>使用 Trystero 点对点聊天，无需注册。<br />公开活动室会自动适配网络。离开时清除本页聊天记录。</p>
         <a class="github" href="https://github.com/dmotz/trystero" target="_blank" rel="noopener" aria-label="Trystero 的 GitHub 仓库"><svg aria-hidden="true"><use href="./images/ui.svg#github"/></svg></a>
         <div><a href="../../index.html">返回主页</a><span>·</span><a href="./vendor/LICENSES.txt" target="_blank" rel="noopener">开源许可</a><span>·</span><a href="https://github.com/dmotz/trystero#readme" target="_blank" rel="noopener">Trystero 文档</a></div>
       </footer>
@@ -93,7 +93,6 @@
         <div id="network-panel" hidden>
           <span id="network-help"></span>
           <button type="button" class="outline" id="retry">重新连接</button>
-          <button type="button" class="button" id="switch-mode">切换到加密中继</button>
         </div>
         <div class="compose-field">
           <textarea id="text" rows="1" maxlength="4000" aria-label="输入消息" enterkeyhint="send"></textarea>

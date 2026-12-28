@@ -27,7 +27,7 @@ const notices = await Promise.all([
   bundle('qrcode', "export {qrcode} from 'qrcode-generator'",
     `qrcode-generator\n${qr}`),
   bundle('nostr', `export { SimplePool } from 'nostr-tools/pool';
-    export { generateSecretKey, getPublicKey, finalizeEvent } from 'nostr-tools/pure';
+    export { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from 'nostr-tools/pure';
     export { v2 as nip44 } from 'nostr-tools/nip44';`, relayNotices.join('\n\n')),
 ]);
 await writeFile('vendor/LICENSES.txt', notices.join('\n\n') + '\n');

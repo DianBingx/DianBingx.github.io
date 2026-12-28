@@ -22,15 +22,14 @@ export function readInvite(hash) {
   const params = new URLSearchParams(hash.slice(1));
   const name = params.get('room');
   if (!validName(name, 80)) return null;
-  return { name: name.trim(), isPrivate: params.get('private') === '1', relay: params.get('relay') === '1' };
+  return { name: name.trim(), isPrivate: params.get('private') === '1' };
 }
 
-export function inviteUrl(base, name, isPrivate, relay = false) {
+export function inviteUrl(base, name, isPrivate) {
   const url = new URL(base);
   const params = new URLSearchParams({ room: name });
   if (isPrivate) params.set('private', '1');
-  if (relay && !isPrivate) params.set('relay', '1');
-  url.search = relay && !isPrivate ? '?v=3' : '';
+  url.search = '?v=4';
   url.hash = params.toString();
   return url.href;
 }

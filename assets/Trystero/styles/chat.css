@@ -124,8 +124,7 @@ summary svg { width: 20px; }
 details[open] summary svg { transform: rotate(180deg); }
 .channels { display: flex; border-top: 1px solid #383838; }
 .channels button { flex: 1; color: var(--blue); font-size: 14px; padding: 14px 0; }
-.relay-choice { display: flex; gap: 9px; align-items: center; text-align: left; padding: 12px 17px; background: #ffffff05; color: #d3d6dc; font-size: 13px; cursor: pointer; }
-.relay-choice input { width: 17px; height: 17px; flex: none; accent-color: var(--blue); }
+.channel-note { padding: 0 10px 12px; color: var(--muted); font-size: 13px; }
 footer { padding: 19px 0 32px; color: #dedfe2; font-size: 15px; line-height: 1.7; }
 .github { display: block; width: fit-content; margin: 12px auto 10px; color: white; }
 .github:hover { color: var(--blue); }

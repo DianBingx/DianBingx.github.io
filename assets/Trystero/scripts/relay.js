@@ -1,7 +1,7 @@
-import { SimplePool, generateSecretKey, getPublicKey, finalizeEvent, nip44 } from '../vendor/nostr.js';
-import { validName } from './room.mjs';
+import { SimplePool, generateSecretKey, getPublicKey, finalizeEvent, verifyEvent, nip44 } from '../vendor/nostr.js?v=4';
+import { validName } from './room.mjs?v=4';
 
-// A separate, opt-in channel for public community rooms. Only discovery and
+// Fallback for public community rooms. Only discovery and
 // departure are public. Profiles, receipts and text use signed NIP-44 envelopes.
 const kind = 26287; // NIP-01 ephemeral event range
 const now = () => Math.floor(Date.now() / 1000);
@@ -19,6 +19,21 @@ export function connect({ name, secret, nickname, urls, onMember, onLeave, onMes
   let closed = false;
   let lastTyping = 0;
 
+  // Sent exclusively over Trystero's per-user state. A direct peer must
+  // prove it owns the relay key before the two connections can be merged.
+  const binding = {
+    create(userId) {
+      return finalizeEvent({
+        kind, tags: [], created_at: now(),
+        content: JSON.stringify(['dianbingx/session', name, userId]),
+      }, key);
+    },
+    read(proof, userId) {
+      if (proof?.kind !== kind || proof.content !== JSON.stringify(['dianbingx/session', name, userId])) return;
+      if (proof.pubkey !== self && verifyEvent(proof)) return proof.pubkey;
+    },
+  };
+
   function sign(content, recipient) {
     const tags = [['x', topic]];
     if (recipient) tags.push(['p', recipient]);
@@ -29,9 +44,9 @@ export function connect({ name, secret, nickname, urls, onMember, onLeave, onMes
     return Promise.any(pool.publish(urls, event));
   }
 
-  function sendTo(id, type, value) {
+  function sendTo(id, type, value, messageId) {
     const conversation = peers.get(id)?.key ?? nip44.utils.getConversationKey(key, id);
-    const content = nip44.encrypt(JSON.stringify({ type, value }), conversation);
+    const content = nip44.encrypt(JSON.stringify({ type, value, messageId }), conversation);
     const event = sign(content, id);
     if (type !== 'text') return publish(event);
     // Relay acceptance alone doesn't mean the recipient has the message.
@@ -67,7 +82,7 @@ export function connect({ name, secret, nickname, urls, onMember, onLeave, onMes
     }
     if (tags[1]?.[0] !== 'p' || tags[1][1] !== self) return;
     const conversation = peer?.key ?? nip44.utils.getConversationKey(key, id);
-    const { type, value } = JSON.parse(nip44.decrypt(content, conversation));
+    const { type, value, messageId } = JSON.parse(nip44.decrypt(content, conversation));
     if (type === 'profile' && validName(value)) {
       peers.set(id, { key: conversation, seen: Date.now() });
       onMember(id, value);
@@ -75,7 +90,7 @@ export function connect({ name, secret, nickname, urls, onMember, onLeave, onMes
     } else if (peer) {
       peer.seen = Date.now();
       if (type === 'text' && typeof value === 'string' && value.trim() && value.length <= 4000) {
-        onMessage(id, value);
+        onMessage(id, value, messageId);
         sendTo(id, 'receipt', event.id).catch(() => {});
       } else if (type === 'receipt' && pending.get(value)?.id === id) {
         pending.get(value).finish(true);
@@ -118,21 +133,18 @@ export function connect({ name, secret, nickname, urls, onMember, onLeave, onMes
   const warmup = setTimeout(heartbeat, 2500);
   window.addEventListener('online', heartbeat);
 
-  function broadcast(type, value) {
-    return Promise.any(Array.from(peers.keys(), id => sendTo(id, type, value)));
-  }
-
   return {
+    binding,
     connected: () => [...pool.listConnectionStatus().values()].some(Boolean),
-    send: body => broadcast('text', body),
-    async typing() {
+    send: (body, id, messageId) => sendTo(id, 'text', body, messageId),
+    async typing(ids) {
       if (Date.now() - lastTyping < 3000) return;
       lastTyping = Date.now();
-      await broadcast('typing', true);
+      await Promise.any(ids.map(id => sendTo(id, 'typing', true)));
     },
     async rename(value) {
       nickname = value;
-      if (peers.size) await broadcast('profile', nickname);
+      if (peers.size) await Promise.any(Array.from(peers.keys(), id => sendTo(id, 'profile', nickname)));
     },
     close() {
       closed = true;
