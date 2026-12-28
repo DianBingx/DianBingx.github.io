@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "qrcode-generator": "2.0.4",
+    "trystero": "0.27.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -4,6 +4,7 @@ export const invitationRoutes = [
   { digest: '6eb00b4b2614a144d41ccdf709017a675953fae2df6cfd6b397bd9e4d8708461', path: '../index.html' },
   { digest: '5c412a262086b9701cda06302f6667f9265b1807d0368fcec6cc03bf64fc250b', path: '../../Game/index.html' },
   { digest: 'ea93d6a262ecb87a9fa4d09edbd7654c046597936a8e235fc3949eb01775ff99', path: '../../Tools/index.html' },
+  { digest: '28b7f3f12638a9eba737e5f21147c5445123ca71db3d6b312b670645269a95c1', path: '../../Trystero/index.html' },
 ];
 
 export async function digestInvitation(value) {

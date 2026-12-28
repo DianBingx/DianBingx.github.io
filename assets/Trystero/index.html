@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#121212" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="闲聊 · 用 Trystero 创建点对点聊天室，分享房间链接即可邀请朋友。" />
+    <title>闲聊 · Trystero</title>
+    <link rel="icon" href="./images/icon.svg" />
+    <link rel="stylesheet" href="./styles/chat.css" />
+    <script type="module" src="./scripts/app.js"></script>
+  </head>
+  <body>
+    <header class="toolbar">
+      <a id="home" href="../../index.html" title="返回 DianBingx 主页">闲聊</a>
+      <nav aria-label="房间工具">
+        <button class="icon" data-share aria-label="复制邀请链接" title="复制邀请链接"><svg aria-hidden="true"><use href="./images/ui.svg#link"/></svg></button>
+        <button class="icon" data-qr aria-label="邀请二维码" title="邀请二维码"><svg aria-hidden="true"><use href="./images/ui.svg#qr"/></svg></button>
+        <span class="divider"></span>
+        <button class="icon" data-profile aria-label="个人设置" title="个人设置"><svg aria-hidden="true"><use href="./images/ui.svg#settings"/></svg></button>
+        <button class="icon" id="fullscreen" aria-label="全屏" title="全屏"><svg aria-hidden="true"><use href="./images/ui.svg#expand"/></svg></button>
+        <button class="icon" id="members" aria-label="在线成员" title="在线成员">
+          <span id="count">1</span>
+        </button>
+      </nav>
+    </header>
+
+    <main id="lobby">
+      <section class="welcome" aria-label="加入房间">
+        <h1><img src="./images/icon.svg" alt="" width="180" height="216" /><span>TRYSTERO</span></h1>
+        <div class="identity">你的用户名<button data-profile title="修改用户名"><b id="nickname"></b><svg aria-hidden="true"><use href="./images/ui.svg#edit"/></svg></button></div>
+        <form id="join">
+          <div class="field">
+            <label for="room-name">房间名称<span id="generated">（在你的设备上生成）</span></label>
+            <input id="room-name" required maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <button class="icon" type="button" id="refresh" aria-label="重新生成房间名" title="重新生成房间名"><svg aria-hidden="true"><use href="./images/ui.svg#redo"/></svg></button>
+          </div>
+          <div class="switch" role="group" aria-label="房间名生成方式">
+            <button type="button" data-mode="uuid" aria-pressed="true">UUID</button>
+            <button type="button" data-mode="phrase" aria-pressed="false">密码短语</button>
+          </div>
+          <p id="notice">知道房间名称的人都可以加入公开房间。私密对话请使用私人房间，并单独分享房间密码。</p>
+          <div class="actions">
+            <button class="button" id="public" type="submit"><svg aria-hidden="true"><use href="./images/ui.svg#unlock"/></svg>加入公开房间</button>
+            <button class="button" id="private" type="button"><svg aria-hidden="true"><use href="./images/ui.svg#lock"/></svg>加入私人房间</button>
+            <button class="button embed" id="embed" type="button"><svg aria-hidden="true"><use href="./images/ui.svg#code"/></svg>获取嵌入代码</button>
+          </div>
+        </form>
+        <noscript>请启用 JavaScript 后再加入房间。</noscript>
+      </section>
+      <section class="community" aria-label="社区">
+        <details>
+          <summary>社区活动室<svg aria-hidden="true"><use href="./images/ui.svg#down"/></svg></summary>
+          <div class="channels">
+            <button>自由闲聊</button>
+            <button>游戏组队</button>
+            <button>技术交流</button>
+          </div>
+        </details>
+      </section>
+      <footer>
+        <p>闲聊使用 Trystero 建立点对点连接，无需注册。<br />聊天记录仅保留在当前页面，离开房间后清除。</p>
+        <a class="github" href="https://github.com/dmotz/trystero" target="_blank" rel="noopener" aria-label="Trystero 的 GitHub 仓库"><svg aria-hidden="true"><use href="./images/ui.svg#github"/></svg></a>
+        <div><a href="../../index.html">返回主页</a><span>·</span><a href="./vendor/LICENSES.txt" target="_blank" rel="noopener">开源许可</a><span>·</span><a href="https://github.com/dmotz/trystero#readme" target="_blank" rel="noopener">Trystero 文档</a></div>
+      </footer>
+    </main>
+
+    <main id="chat" hidden>
+      <div class="room-bar">
+        <span class="room-symbol"><svg aria-hidden="true"><use href="./images/ui.svg#unlock"/></svg></span>
+        <div class="room-info">
+          <h2 id="room-title"></h2>
+          <p><span id="room-type"></span> · <span id="status" role="status"></span></p>
+        </div>
+        <button class="outline" id="leave"><svg aria-hidden="true"><use href="./images/ui.svg#exit"/></svg>离开房间</button>
+      </div>
+      <section id="conversation" aria-label="聊天内容" tabindex="0">
+        <div id="empty">
+          <img src="./images/icon.svg" alt="" width="84" height="101" />
+          <h3 id="empty-title"></h3>
+          <p id="empty-note"></p>
+          <div class="actions">
+            <button class="button" data-share><svg aria-hidden="true"><use href="./images/ui.svg#link"/></svg>复制邀请链接</button>
+            <button class="outline" data-qr><svg aria-hidden="true"><use href="./images/ui.svg#qr"/></svg>二维码</button>
+          </div>
+        </div>
+        <div id="messages" role="log" aria-label="聊天消息" aria-relevant="additions"></div>
+      </section>
+      <form id="composer">
+        <button type="button" id="unread" class="outline" hidden>查看新消息 ↓</button>
+        <div class="compose-field">
+          <textarea id="text" rows="1" maxlength="4000" aria-label="输入消息" enterkeyhint="send"></textarea>
+          <button class="button" id="send" aria-label="发送" disabled><svg aria-hidden="true"><use href="./images/ui.svg#send"/></svg><span>发送</span></button>
+        </div>
+        <p class="hint"><span id="typing" role="status"></span><span>Enter 发送，Shift + Enter 换行</span></p>
+      </form>
+    </main>
+
+    <dialog id="profile" aria-labelledby="profile-title">
+      <form id="profile-form">
+        <h2 id="profile-title">个人设置</h2>
+        <button class="icon close" type="button" aria-label="关闭"><svg aria-hidden="true"><use href="./images/ui.svg#close"/></svg></button>
+        <div class="field">
+          <label for="name">用户名</label>
+          <input id="name" required autofocus maxlength="24" autocomplete="off" />
+          <button class="icon" type="button" id="random-name" aria-label="随机用户名" title="随机用户名"><svg aria-hidden="true"><use href="./images/ui.svg#redo"/></svg></button>
+        </div>
+        <p>这个名字会显示给房间里的所有人。</p>
+        <button class="button">保存</button>
+      </form>
+    </dialog>
+    <dialog id="password" aria-labelledby="password-title">
+      <form id="password-form">
+        <h2 id="password-title">加入私人房间</h2>
+        <button class="icon close" type="button" aria-label="关闭"><svg aria-hidden="true"><use href="./images/ui.svg#close"/></svg></button>
+        <div class="field">
+          <label for="secret">房间密码</label>
+          <input type="password" id="secret" required autofocus maxlength="128" autocomplete="off" />
+        </div>
+        <p>房间名和密码都相同才能互相连接。邀请链接不包含密码，请单独告知朋友。</p>
+        <button class="button"><svg aria-hidden="true"><use href="./images/ui.svg#lock"/></svg>进入房间</button>
+      </form>
+    </dialog>
+    <dialog id="share" aria-labelledby="share-title">
+      <h2 id="share-title"></h2>
+      <button class="icon close" type="button" aria-label="关闭"><svg aria-hidden="true"><use href="./images/ui.svg#close"/></svg></button>
+      <canvas id="qr" hidden aria-label="房间邀请二维码"></canvas>
+      <textarea id="share-text" readonly rows="2" aria-label="邀请内容"></textarea>
+      <p id="share-note"></p>
+      <button class="button" id="copy">复制</button>
+    </dialog>
+    <dialog id="roster" aria-labelledby="roster-title">
+      <h2 id="roster-title">在线成员</h2>
+      <button class="icon close" type="button" aria-label="关闭"><svg aria-hidden="true"><use href="./images/ui.svg#close"/></svg></button>
+      <ul id="member-list"></ul>
+    </dialog>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>
