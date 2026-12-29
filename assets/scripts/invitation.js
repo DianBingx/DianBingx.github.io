@@ -1,4 +1,4 @@
-import { resolveInvitation } from './invitation-hash.mjs?v=2';
+import { resolveInvitation } from './invitation-hash.mjs?v=3';
 
 const avatar = document.querySelector('.avatar');
 const showFallback = () => { avatar.hidden = true; };
@@ -25,6 +25,7 @@ async function verify(explicit = false) {
     if (explicit) showStatus('请先输入邀请码', true);
     return;
   }
+  if (explicit) showStatus('正在验证…');
   try {
     const route = await resolveInvitation(value);
     if (revision !== currentRevision || navigating) return;
